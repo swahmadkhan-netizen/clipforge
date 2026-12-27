@@ -17,11 +17,28 @@ from .paths import DATA_DIR, resolve_data_dir  # noqa: F401  (re-exported)
 from .subproc import run_hidden
 
 
-def _run(cmd):
-    r = run_hidden(cmd, capture_output=True, text=True, timeout=3600)
+def _run(cmd, cwd=None):
+    r = run_hidden(cmd, capture_output=True, text=True, timeout=3600, cwd=cwd)
     if r.returncode != 0:
         raise RuntimeError(f"{cmd[0]} failed: {r.stderr[-800:]}")
     return r
+
+
+def ass_filter_arg(path: str) -> str:
+    """ffmpeg ``ass=`` filter arg for a subtitle path, Windows-safe.
+
+    A raw absolute Windows path breaks the filtergraph parser: the drive
+    colon in ``C:\\Users\\...\\captions.ass`` is read as the option
+    separator, so the rest of the path is parsed as ``original_size``
+    ("Unable to parse original_size option value Usersswahm...").
+    Forward slashes + a backslash-escaped colon inside single quotes
+    parse correctly (verified against ffmpeg). Callers should still
+    prefer a bare relative filename with ``cwd=`` set to its folder,
+    which avoids the drive letter entirely.
+    """
+    p = str(path).replace("\\", "/")
+    p = p.replace("'", r"\'").replace(":", r"\:")
+    return f"ass='{p}'"
 
 
 def probe_duration(path: str) -> float:
@@ -53,9 +70,12 @@ def process_job(job: dict, data_dir: str = DATA_DIR) -> dict:
     if text.strip():
         with open(ass_path, "w", encoding="utf-8") as f:
             f.write(cap.build_ass(text, duration, int(job.get('words_per_block', 4) or 4)))
-        _run(["ffmpeg", "-y", "-i", raw, "-vf", f"ass={ass_path}",
+        # Relative subtitle filename + cwd: no drive colon/backslashes
+        # reach the filtergraph parser at all (Windows original_size bug).
+        _run(["ffmpeg", "-y", "-i", raw, "-vf",
+              ass_filter_arg(os.path.basename(ass_path)),
               "-c:v", "libx264", "-crf", "18", "-preset", "veryfast",
-              "-c:a", "copy", final])
+              "-c:a", "copy", final], cwd=out_dir)
     else:
         os.replace(raw, final)
     # 2b) Auto-polish: SFX + ducked music bed + zoom punch-ins + hook text
