@@ -117,6 +117,12 @@ class SingleInstance:
             if clock() >= deadline:
                 return False
             sleep(min(poll_s, max(0.0, deadline - clock())))
+    def holder_pid(self):
+        """PID written by whoever holds the lock (for startup log)."""
+        try:
+            return int(self.path.read_text(encoding="utf-8").strip())
+        except Exception:
+            return None
     def release(self):
         if self._fh:
             try: self._fh.close()

@@ -19,6 +19,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -27,7 +28,7 @@ REPO = os.environ.get("CLIPFORGE_UPDATE_REPO",
                       "swahmadkhan-netizen/clipforge")
 ASSET_NAME = "ClipForge.exe"
 # Bump this with every release; the GitHub tag must be higher to update.
-CURRENT_VERSION = "2026.12.28.8"
+CURRENT_VERSION = "2026.12.28.9"
 
 _state = {"status": "idle", "message": "Not checked yet.",
           "current": CURRENT_VERSION, "latest": None,
@@ -44,6 +45,56 @@ def _set(**kw):
 def update_state() -> dict:
     with _lock:
         return dict(_state)
+
+
+# --- Update-loop guard -------------------------------------------------
+# If a release tag is newer than the exe inside it (tag/exe mismatch,
+# copy failed, wrong asset), every startup would download, replace,
+# restart, still be older than the tag, and repeat forever:
+# "opening and closing". Record each applied attempt; auto-update
+# refuses to re-apply the same tag while still older than it.
+# A newer tag, or a manual apply from Settings, still works.
+ATTEMPT_GUARD_S = 7 * 24 * 3600
+
+
+def _attempt_path(data_dir) -> Path:
+    return Path(data_dir) / "update" / "update-state.json"
+
+
+def read_update_attempt(data_dir) -> dict:
+    try:
+        return json.loads(_attempt_path(data_dir).read_text(
+            encoding="utf-8")) or {}
+    except Exception:
+        return {}
+
+
+def record_update_attempt(data_dir, tag, from_version=CURRENT_VERSION,
+                          now=None) -> dict:
+    prev = read_update_attempt(data_dir)
+    attempts = int(prev.get("attempts") or 0) + 1 \
+        if prev.get("target_tag") == tag else 1
+    state = {"target_tag": tag, "from_version": from_version,
+             "attempts": attempts, "attempted_at": now or time.time()}
+    try:
+        path = _attempt_path(data_dir)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(state), encoding="utf-8")
+    except Exception:
+        pass
+    return state
+
+
+def loop_guard_blocks(data_dir, tag, current=CURRENT_VERSION,
+                      now=None) -> bool:
+    """True if auto-applying `tag` already failed to reach it."""
+    if not tag or not is_newer(tag, current):
+        return False
+    prev = read_update_attempt(data_dir)
+    if prev.get("target_tag") != tag:
+        return False
+    age = (now or time.time()) - float(prev.get("attempted_at") or 0)
+    return age < ATTEMPT_GUARD_S
 
 
 def parse_version(text) -> tuple:
@@ -135,34 +186,66 @@ def download_update(url, dest_dir, expected_size=None, opener=None) -> Path:
     return dest
 
 
-def _helper_script(pid: int, new_exe: Path, target_exe: Path) -> str:
-    """PowerShell: wait for us to exit, replace the exe, relaunch it."""
+def _ps_quote(value) -> str:
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def _helper_script(pid: int, new_exe: Path, target_exe: Path,
+                   tag: str = "") -> str:
+    """PowerShell: wait for us to exit, replace the exe, relaunch it.
+
+    Verifies the copy actually landed (size match) before deleting
+    the download, backs the old exe up to ClipForge.exe.bak, and logs
+    every step to update.log beside the download. Before, a failed
+    copy still deleted the new exe and relaunched the old one, which
+    then re-downloaded the same update forever (open/close loop).
+    """
+    log = Path(new_exe).parent / "update.log"
     return (
         f"$pidToWait = {int(pid)}\n"
+        f"$new = {_ps_quote(new_exe)}\n"
+        f"$target = {_ps_quote(target_exe)}\n"
+        f"$log = {_ps_quote(log)}\n"
+        "function Log($m) { try { Add-Content -LiteralPath $log "
+        "-Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $m) } "
+        "catch {} }\n"
+        f"Log 'replacer start tag={tag} target=' + $target\n"
         "try { Wait-Process -Id $pidToWait -Timeout 120 "
         "-ErrorAction SilentlyContinue } catch {}\n"
         "Start-Sleep -Milliseconds 500\n"
-        f"$new = '{new_exe}'\n"
-        f"$target = '{target_exe}'\n"
+        "$expected = 0\n"
+        "try { $expected = (Get-Item -LiteralPath $new).Length } catch {}\n"
+        "try { Copy-Item -LiteralPath $target "
+        "-Destination ($target + '.bak') -Force -ErrorAction Stop } "
+        "catch { Log ('backup failed: ' + $_.Exception.Message) }\n"
+        "$copied = $false\n"
         "for ($i = 0; $i -lt 30; $i++) {\n"
         "  try { Copy-Item -LiteralPath $new -Destination $target "
-        "-Force -ErrorAction Stop; break }\n"
+        "-Force -ErrorAction Stop\n"
+        "        if ((Get-Item -LiteralPath $target).Length -eq "
+        "$expected) { $copied = $true; break } }\n"
         "  catch { Start-Sleep -Milliseconds 1000 }\n"
         "}\n"
-        "Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue\n"
+        "Log ('copy verified=' + $copied)\n"
+        "if ($copied) { Remove-Item -LiteralPath $new -Force "
+        "-ErrorAction SilentlyContinue }\n"
         "$env:CLIPFORGE_RESTART = '1'\n"
+        f"$env:CLIPFORGE_JUST_UPDATED = {_ps_quote(tag)}\n"
         "Start-Process -FilePath $target\n"
+        "Log 'relaunched'\n"
         "Remove-Item -LiteralPath $PSCommandPath -Force "
         "-ErrorAction SilentlyContinue\n")
 
 
-def spawn_replacer(new_exe, target_exe=None, pid=None, popen=None) -> Path:
+def spawn_replacer(new_exe, target_exe=None, pid=None, popen=None,
+                   tag="") -> Path:
     """Write + launch the detached replace-and-restart helper (Windows)."""
     new_exe = Path(new_exe)
     target_exe = Path(target_exe or sys.executable)
     script = new_exe.parent / "clipforge-update.ps1"
     script.write_text(_helper_script(pid or os.getpid(), new_exe,
-                                     target_exe), encoding="utf-8")
+                                     target_exe, tag=tag),
+                      encoding="utf-8")
     popen = popen or subprocess.Popen
     flags = 0
     if os.name == "nt":
@@ -176,7 +259,7 @@ def spawn_replacer(new_exe, target_exe=None, pid=None, popen=None) -> Path:
 
 
 def apply_update(data_dir, fetch=None, opener=None, popen=None,
-                 frozen=None, target_exe=None) -> dict:
+                 frozen=None, target_exe=None, auto=False) -> dict:
     """Check -> download -> spawn replacer. Caller then quits the app.
 
     Returns state; on success status='restarting' and the helper will
@@ -186,6 +269,17 @@ def apply_update(data_dir, fetch=None, opener=None, popen=None,
     state = check_for_update(fetch=fetch)
     if not state.get("update_available"):
         return state
+    if auto and loop_guard_blocks(data_dir, state.get("latest")):
+        # Already applied this exact tag once and still running an
+        # older version: tag/exe mismatch or failed replace. Never
+        # loop open/close re-applying it; manual apply still allowed.
+        return _set(status="loop_guard", update_available=False,
+                    message=(f"Update {state.get('latest')} was already "
+                             f"tried but this exe is still "
+                             f"{CURRENT_VERSION} — auto-update paused "
+                             "for that version to stop a restart loop. "
+                             "Download ClipForge.exe from GitHub "
+                             "Releases manually."))
     if not frozen:
         return _set(status="dev_mode",
                     message=(f"Update {state.get('latest')} exists, but "
@@ -197,7 +291,11 @@ def apply_update(data_dir, fetch=None, opener=None, popen=None,
                                   Path(data_dir) / "update",
                                   expected_size=state.get("size"),
                                   opener=opener)
-        spawn_replacer(new_exe, target_exe=target_exe, popen=popen)
+        # Record BEFORE replacing: if the new exe still reports an
+        # older version than the tag, the guard above stops the loop.
+        record_update_attempt(data_dir, state.get("latest"))
+        spawn_replacer(new_exe, target_exe=target_exe, popen=popen,
+                       tag=state.get("latest") or "")
     except Exception as e:
         return _set(status="error", message=f"Update failed: {e}")
     return _set(status="restarting", update_available=False,
@@ -212,7 +310,7 @@ def startup_update_check(data_dir, on_restart=None, delay_s=5) -> threading.Thre
             _set(status="disabled", message="Auto-update is off.")
             return
         try:
-            state = apply_update(data_dir)
+            state = apply_update(data_dir, auto=True)
         except Exception as e:  # never let updating break startup
             _set(status="error", message=f"Update check failed: {e}")
             return

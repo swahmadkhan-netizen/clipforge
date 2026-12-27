@@ -274,13 +274,21 @@ STARTUP_LOOP_DELAY_S = 12.0
 
 def create_server(port: int = 8765, loop_delay_s=None) -> ThreadingHTTPServer:
     """Dashboard server + automation loop (deferred if auto mode is on)."""
-    settings = load_settings()
-    if settings.get("auto"):
-        LOOP.start(initial_delay_s=STARTUP_LOOP_DELAY_S
-                   if loop_delay_s is None else loop_delay_s)
-        log(DATA_DIR, "ClipForge started — automatic mode ON "
-                      f"(watching {settings['channel_name']}, "
-                      f"{settings['posts_per_day']} posts/day)")
+    try:
+        settings = load_settings()
+        if settings.get("auto"):
+            LOOP.start(initial_delay_s=STARTUP_LOOP_DELAY_S
+                       if loop_delay_s is None else loop_delay_s)
+            log(DATA_DIR, "ClipForge started — automatic mode ON "
+                          f"(watching {settings['channel_name']}, "
+                          f"{settings['posts_per_day']} posts/day)")
+    except Exception as e:
+        # Dashboard must open even if automation/settings are broken.
+        try:
+            log(DATA_DIR, f"Automation start failed (dashboard still "
+                          f"opens): {e}")
+        except Exception:
+            pass
     try:
         return DashboardServer(("127.0.0.1", port), Handler)
     except OSError:

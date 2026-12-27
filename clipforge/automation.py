@@ -310,7 +310,12 @@ class AutoLoop:
         if delay and self._stop.wait(delay):
             return
         while not self._stop.is_set():
-            settings = load_settings(self.data_dir)
+            try:
+                settings = load_settings(self.data_dir)
+            except Exception as e:
+                log(self.data_dir, f"Settings error: {e}")
+                self._stop.wait(60)
+                continue
             if settings.get("auto"):
                 try:
                     self.last_poll = poll_once(self.queue, settings, self.data_dir)
