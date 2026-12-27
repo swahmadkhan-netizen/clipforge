@@ -108,7 +108,7 @@ def _hide_yt_dlp_children(yt_dlp_module=None, _windows=None) -> bool:
         if orig is None or getattr(orig, "_clipforge_hidden", False):
             return bool(orig is not None)
 
-        def hidden_popen(*args, **kwargs):
+        def _hidden_kwargs(kwargs):
             kwargs["creationflags"] = (kwargs.get("creationflags", 0)
                                        | CREATE_NO_WINDOW)
             try:
@@ -118,9 +118,38 @@ def _hide_yt_dlp_children(yt_dlp_module=None, _windows=None) -> bool:
                 kwargs.setdefault("startupinfo", startupinfo)
             except Exception:
                 pass
-            return orig(*args, **kwargs)
+            return kwargs
 
-        hidden_popen._clipforge_hidden = True
+        # yt_dlp.utils.Popen is a CLASS (subprocess.Popen subclass)
+        # with classmethods like Popen.run(...) that the ffmpeg
+        # postprocessor calls. Replacing it with a plain function
+        # breaks that: "'function' object has no attribute 'run'".
+        # Subclass it instead, so run()/communicate()/everything
+        # is inherited and only __init__ gains the hidden flags.
+        if isinstance(orig, type):
+            class hidden_popen(orig):  # noqa: N801 - drop-in Popen
+                _clipforge_hidden = True
+
+                def __init__(self, *args, **kwargs):
+                    super().__init__(*args, **_hidden_kwargs(kwargs))
+        else:
+            def hidden_popen(*args, **kwargs):
+                return orig(*args, **_hidden_kwargs(kwargs))
+
+            # Preserve any attributes (e.g. run) the original had.
+            for attr in dir(orig):
+                if not attr.startswith("__") and \
+                        not hasattr(hidden_popen, attr):
+                    try:
+                        setattr(hidden_popen, attr, getattr(orig, attr))
+                    except Exception:
+                        pass
+            hidden_popen._clipforge_hidden = True
+
+        try:
+            utils.Popen = hidden_popen
+        except Exception:
+            pass
         for name, mod in list(sys.modules.items()):
             if mod is None or not name.startswith("yt_dlp"):
                 continue

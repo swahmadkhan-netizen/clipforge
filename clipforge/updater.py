@@ -27,7 +27,7 @@ REPO = os.environ.get("CLIPFORGE_UPDATE_REPO",
                       "swahmadkhan-netizen/clipforge")
 ASSET_NAME = "ClipForge.exe"
 # Bump this with every release; the GitHub tag must be higher to update.
-CURRENT_VERSION = "2026.12.28.4"
+CURRENT_VERSION = "2026.12.28.5"
 
 _state = {"status": "idle", "message": "Not checked yet.",
           "current": CURRENT_VERSION, "latest": None,

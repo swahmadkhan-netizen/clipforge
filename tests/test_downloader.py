@@ -81,6 +81,22 @@ class TestDownloader(unittest.TestCase):
                                                       "is_live": False})
             self.assertEqual(summary2["queued"], 0)
 
+    def test_beast_games_skipped_never_downloaded(self):
+        beast = {**VID, "video_id": "beastgames1",
+                 "title": "Beast Games: Season 3",
+                 "url": "https://www.youtube.com/watch?v=beastgames1"}
+        with tempfile.TemporaryDirectory() as d:
+            q = JobQueue(d); settings = save_settings({}, d)
+            downloads = []
+            summary = poll_once(
+                q, settings, d, fetch=lambda cid: [beast],
+                downloader=lambda v, dd: downloads.append(v["video_id"])
+                or dl.download_video(v, dd, ydl_factory=FakeYDL),
+                info_fn=lambda url: {"duration_s": 900, "is_live": False})
+            self.assertEqual(summary["skipped_beast_games"],
+                             ["beastgames1"])
+            self.assertNotIn("beastgames1", downloads)
+
     def test_shorts_skipped(self):
         with tempfile.TemporaryDirectory() as d:
             q = JobQueue(d); settings = save_settings({}, d)

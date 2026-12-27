@@ -57,6 +57,16 @@ DEFAULT_SETTINGS = {
 }
 
 
+# Beast Games / Prime footage is campaign-only, never auto-clipped.
+_BEAST_GAMES_RE = re.compile(
+    r"beast\s*games|beastgames|amazon\s+prime|prime\s+video|"
+    r"\bon\s+prime\b", re.IGNORECASE)
+
+
+def is_beast_games_or_prime(title: str) -> bool:
+    return bool(_BEAST_GAMES_RE.search(title or ""))
+
+
 # One watcher cycle at a time: the background loop and a manual
 # "Check for new videos now" must never download/queue the same video
 # twice (double downloads were a WinError 32 source). RLock so paste /
@@ -225,7 +235,8 @@ def _poll_once_locked(queue: JobQueue, settings: dict,
     fresh = seen.new_videos(videos)
     fresh_ids = {v["video_id"] for v in fresh}
     summary = {"checked": len(videos), "new": len(fresh), "queued": 0,
-               "backfilled": 0, "waiting_source": [], "skipped_short": []}
+               "backfilled": 0, "waiting_source": [], "skipped_short": [],
+               "skipped_beast_games": []}
     already = {j.get("video_id") for j in queue.jobs if j.get("video_id")}
     target = int(settings.get("posts_per_day", 10))
     # New uploads first (RSS order = newest first), then older ones.
@@ -240,6 +251,11 @@ def _poll_once_locked(queue: JobQueue, settings: dict,
                 continue
             if _active_today(queue) >= target:
                 break  # today is full; backfill again tomorrow
+        if is_beast_games_or_prime(video.get("title", "")):
+            summary["skipped_beast_games"].append(video["video_id"])
+            log(data_dir, "Skipping Beast Games/Prime (campaign only): "
+                          f"{video['title']}")
+            continue
         if is_new:
             log(data_dir, f"New video: {video['title']} ({video['url']})")
         # Skip Shorts / live streams when metadata is available.

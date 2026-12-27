@@ -226,30 +226,54 @@ class TestHiddenWindows(unittest.TestCase):
             self.assertIn("run_hidden", src, name)
 
     def test_yt_dlp_children_hidden(self):
+        # Real yt_dlp.utils.Popen is a CLASS with a run() classmethod
+        # the ffmpeg postprocessor calls. The patch must preserve it
+        # (regression: "'function' object has no attribute 'run'").
         seen = {}
 
-        def orig_popen(*args, **kwargs):
-            seen.update(kwargs)
-            return "proc"
+        class OrigPopen:
+            def __init__(self, *args, **kwargs):
+                seen.update(kwargs)
+
+            @classmethod
+            def run(cls, *args, **kwargs):
+                return cls(*args, **kwargs)
 
         fake = types.SimpleNamespace(
-            utils=types.SimpleNamespace(Popen=orig_popen))
-        submod = types.SimpleNamespace(Popen=orig_popen)
+            utils=types.SimpleNamespace(Popen=OrigPopen))
+        submod = types.SimpleNamespace(Popen=OrigPopen)
         with mock.patch.dict(sys.modules,
                              {"yt_dlp.postprocessor.ffmpeg": submod}):
             self.assertTrue(dl._hide_yt_dlp_children(fake, _windows=True))
-            # submodule reference (ffmpeg postprocessor) was patched
-            self.assertIsNot(submod.Popen, orig_popen)
-            self.assertEqual(submod.Popen(["ffmpeg"]), "proc")
+            # submodule + utils references were patched, run() intact
+            self.assertIsNot(submod.Popen, OrigPopen)
+            self.assertIs(fake.utils.Popen, submod.Popen)
+            self.assertTrue(issubclass(submod.Popen, OrigPopen))
+            proc = submod.Popen.run(["ffmpeg", "-version"])
+            self.assertIsInstance(proc, OrigPopen)
         self.assertTrue(seen["creationflags"] & subproc.CREATE_NO_WINDOW)
+        # Idempotent: second call does not re-wrap.
+        self.assertTrue(dl._hide_yt_dlp_children(fake, _windows=True))
+        self.assertIs(fake.utils.Popen, submod.Popen)
+
+    def test_beast_games_prime_skipped(self):
+        from clipforge.automation import is_beast_games_or_prime
+        for title in ("Beast Games: Season 3", "BEAST GAMES Episode 1",
+                      "#BeastGames finale", "Watch on Amazon Prime",
+                      "New Prime Video show", "Streaming on Prime now"):
+            self.assertTrue(is_beast_games_or_prime(title), title)
+        for title in ("I Recreated Video Games in Real Life",
+                      "Rock Paper Scissors Trapdoors", "Guess The Flag",
+                      "Last To Leave Wins $500,000"):
+            self.assertFalse(is_beast_games_or_prime(title), title)
 
 
 class TestVersionBump(unittest.TestCase):
     def test_version_bumped(self):
         from clipforge import updater
-        self.assertEqual(updater.CURRENT_VERSION, "2026.12.28.4")
+        self.assertEqual(updater.CURRENT_VERSION, "2026.12.28.5")
         self.assertTrue(updater.is_newer(updater.CURRENT_VERSION,
-                                         "2026.12.28.3"))
+                                         "2026.12.28.4"))
 
 
 if __name__ == "__main__":
