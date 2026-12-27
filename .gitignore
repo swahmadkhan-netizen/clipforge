@@ -1,0 +1,7 @@
+ClipForgeData/
+client_secret*.json
+settings.json
+build/
+dist/
+__pycache__/
+*.pyc

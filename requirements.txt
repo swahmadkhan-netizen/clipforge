@@ -1,0 +1,7 @@
+# Desktop window: pywebview (native app window; falls back to Edge app mode)
+pywebview
+yt-dlp
+# Core otherwise: Python standard library only.
+# System requirement: ffmpeg + ffprobe on PATH.
+# Optional: openai-whisper (set CLIPFORGE_WHISPER_CMD), pyinstaller (exe build).
+Pillow>=10

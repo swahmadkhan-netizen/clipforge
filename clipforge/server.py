@@ -1,0 +1,216 @@
+"""Local dashboard server (stdlib only) + automatic loop."""
+from __future__ import annotations
+import json, os, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from .analysis import analyse_clips
+from .automation import (AutoLoop, load_settings, save_settings,
+                         public_settings, poll_once, read_logs, log,
+                         queue_paste_link, load_pending_links)
+from . import oauth as oauth_mod
+from . import seo as seo_mod
+from .pipeline import JobQueue, DATA_DIR
+from .watcher import api_video_stats
+from . import vyro as vyro_mod
+from . import downloader as dl_mod
+from . import updater as updater_mod
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VERSION = updater_mod.CURRENT_VERSION
+QUEUE = JobQueue()
+LOOP = AutoLoop(QUEUE)
+
+_quit_handler = None
+_quitting = False
+_quit_lock = threading.Lock()
+
+
+def set_quit_handler(fn):
+    """Register what /api/quit (Ctrl+Q) should close, e.g. the window."""
+    global _quit_handler
+    _quit_handler = fn
+
+
+def _do_quit(httpd):
+    """Close the desktop window and shut the server down cleanly, once."""
+    global _quitting
+    with _quit_lock:
+        if _quitting:
+            return
+        _quitting = True
+    try:
+        log(DATA_DIR, "ClipForge quitting (Ctrl+Q)")
+    except Exception:
+        pass
+    if _quit_handler is not None:
+        try:
+            _quit_handler()
+        except Exception:
+            pass
+    try:
+        httpd.shutdown()
+    except Exception:
+        pass
+    try:
+        httpd.server_close()
+    except Exception:
+        pass
+
+
+class DashboardServer(ThreadingHTTPServer):
+    daemon_threads = True  # quit never waits on a stuck request thread
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers(); self.wfile.write(body)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            path = os.path.join(ROOT, "frontend", "index.html")
+            if not os.path.isfile(path):
+                import sys
+                path = os.path.join(getattr(sys, "_MEIPASS", ROOT),
+                                    "frontend", "index.html")
+            with open(path, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+        elif self.path == "/api/state":
+            settings = load_settings()
+            self._json({"version": VERSION, "jobs": QUEUE.jobs,
+                        "settings": public_settings(settings),
+                        "pending_links": load_pending_links(),
+                        "youtube": oauth_mod.connection_info(DATA_DIR),
+                        "logs": read_logs(limit=60),
+                        "auto_running": bool(LOOP.thread and LOOP.thread.is_alive()),
+                        "last_poll": LOOP.last_poll,
+                        "tools": dl_mod.tools_status(),
+                        "update": updater_mod.update_state(),
+                        "vyro_checklist": vyro_mod.checklist(
+                            {"length_s": settings["clip_length_s"]},
+                            settings.get("vyro"))})
+        elif self.path.startswith("/thumb/"):
+            job_id = self.path[len("/thumb/"):].split("?")[0]
+            path = os.path.join(DATA_DIR, "out", job_id, "thumbnail.jpg")
+            if not job_id.replace("-", "").isalnum() or not os.path.isfile(path):
+                return self._json({"error": "no thumbnail yet"}, 404)
+            with open(path, "rb") as f:
+                body = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/jpeg")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+        else:
+            self._json({"error": "not found"}, 404)
+
+    def do_POST(self):
+        try:
+            data = self._body()
+            if self.path == "/api/analyse":
+                clips = data.get("clips", [])
+                ids = [c["video_id"] for c in clips if c.get("video_id")]
+                stats = api_video_stats(ids) if ids else {}
+                for c in clips:
+                    c.update(stats.get(c.get("video_id"), {}))
+                self._json(analyse_clips(clips))
+            elif self.path == "/api/jobs":
+                if not data.get("rights_confirmed"):
+                    return self._json({"error": "Confirm rights first."}, 400)
+                settings = load_settings()
+                data.setdefault("upload", settings.get("upload"))
+                data.setdefault("polish", settings.get("polish", True))
+                data.setdefault("words_per_block",
+                                settings.get("words_per_block", 4))
+                job = QUEUE.add(seo_mod.apply_seo(data, settings))
+                threading.Thread(target=QUEUE.run_all, daemon=True).start()
+                self._json(job)
+            elif self.path == "/api/paste-link":
+                if not data.get("rights_confirmed"):
+                    return self._json({"error": "Confirm rights first."}, 400)
+                result = queue_paste_link(
+                    QUEUE, data.get("url", ""), load_settings(),
+                    clips=data.get("clips"))
+                if result.get("queued"):
+                    threading.Thread(target=QUEUE.run_all, daemon=True).start()
+                self._json(result, 200 if result.get("ok") else 400)
+            elif self.path == "/api/youtube/connect":
+                result = oauth_mod.start_connect(DATA_DIR)
+                log(DATA_DIR, "Connect YouTube: " + (
+                    "Google sign-in opened" if result.get("ok")
+                    else result.get("error", "failed")))
+                self._json(result, 200 if result.get("ok") else 400)
+            elif self.path == "/api/update/check":
+                self._json(updater_mod.check_for_update())
+            elif self.path == "/api/update/apply":
+                result = updater_mod.apply_update(DATA_DIR)
+                self._json(result)
+                if result.get("status") == "restarting":
+                    log(DATA_DIR, "Auto-update downloaded - restarting")
+                    threading.Thread(target=_do_quit,
+                                     args=(self.server,), daemon=True).start()
+            elif self.path == "/api/quit":
+                # Ctrl+Q: answer first, then close window + server.
+                self._json({"ok": True, "quitting": True})
+                threading.Thread(target=_do_quit, args=(self.server,),
+                                 daemon=True).start()
+            elif self.path == "/api/run":
+                threading.Thread(target=QUEUE.run_all, daemon=True).start()
+                self._json({"ok": True})
+            elif self.path == "/api/poll":
+                summary = poll_once(QUEUE, load_settings())
+                threading.Thread(target=QUEUE.run_all, daemon=True).start()
+                self._json(summary)
+            elif self.path == "/api/settings":
+                settings = save_settings(data)
+                log(DATA_DIR, f"Settings saved: auto={settings['auto']} "
+                              f"{settings['posts_per_day']} posts/day "
+                              f"at {settings['post_times']}")
+                if settings.get("auto"):
+                    LOOP.start()
+                self._json({"ok": True,
+                            "settings": public_settings(settings)})
+            else:
+                self._json({"error": "not found"}, 404)
+        except Exception as e:
+            self._json({"error": str(e)}, 500)
+
+
+def create_server(port: int = 8765) -> ThreadingHTTPServer:
+    """Dashboard server + automation loop (started if auto mode is on)."""
+    settings = load_settings()
+    if settings.get("auto"):
+        LOOP.start()
+        log(DATA_DIR, "ClipForge started — automatic mode ON "
+                      f"(watching {settings['channel_name']}, "
+                      f"{settings['posts_per_day']} posts/day)")
+    try:
+        return DashboardServer(("127.0.0.1", port), Handler)
+    except OSError:
+        # Port taken (usually a stale older ClipForge still running):
+        # use a free port so this build's dashboard/API is what opens,
+        # never the stale server's.
+        return DashboardServer(("127.0.0.1", 0), Handler)
+
+
+def main(port: int = 8765):
+    print(f"ClipForge dashboard: http://127.0.0.1:{port}")
+    create_server(port).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

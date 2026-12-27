@@ -1,0 +1,447 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClipForge — Automatic MrBeast Clipping</title>
+<style>
+:root{--s1:8px;--s2:16px;--s3:24px;--s4:32px;--s5:40px;--s6:48px;
+--t-xs:12px;--t-sm:14px;--t-md:16px;--t-lg:20px;--t-xl:28px;--t-hero:40px;
+--ink:#f4f6ff;--muted:#aab4d8;--gold:#ffd23f;--green:#3ddc84;--line:rgba(255,255,255,.14);
+--glass:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.04));
+--glass2:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));
+--shadow:0 24px 48px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.18)}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font-family:Inter,system-ui,Arial,sans-serif;color:var(--ink);display:flex;flex-direction:column;overflow:hidden;
+background:radial-gradient(720px 420px at 12% -10%,rgba(255,210,63,.28),transparent 60%),
+radial-gradient(820px 520px at 88% -16%,rgba(124,58,237,.42),transparent 62%),
+radial-gradient(640px 480px at 50% 118%,rgba(14,165,233,.26),transparent 60%),
+linear-gradient(160deg,#0a0d1d,#0d1026 55%,#08131f)}
+/* 4 full-bleed hero + 5 ambient light */
+header{position:relative;flex:none;display:flex;align-items:center;gap:var(--s3);
+padding:var(--s2) var(--s4);overflow:hidden;isolation:isolate;
+background:linear-gradient(115deg,rgba(255,210,63,.16),rgba(124,58,237,.24) 52%,rgba(14,165,233,.20));
+border-bottom:1px solid var(--line);backdrop-filter:blur(18px)}
+header::before,header::after{content:"";position:absolute;border-radius:50%;filter:blur(48px);z-index:-1}
+header::before{width:320px;height:320px;left:-80px;top:-200px;background:rgba(255,210,63,.55)}
+header::after{width:380px;height:380px;right:-60px;top:-240px;background:rgba(139,92,246,.65)}
+h1{margin:0;font-size:var(--t-hero);line-height:1;letter-spacing:-.03em;white-space:nowrap;font-weight:900}
+h1 span{color:var(--gold);text-shadow:0 0 32px rgba(255,210,63,.65)}
+.tag{font-size:var(--t-xs);font-weight:800;color:var(--gold);letter-spacing:.16em;text-transform:uppercase}
+.sub{color:var(--muted);font-size:var(--t-sm);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:var(--s1)}
+.live{margin-left:auto;font-size:var(--t-sm);white-space:nowrap;padding:var(--s1) var(--s2);border-radius:999px;
+background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(16px);box-shadow:var(--shadow)}
+.on{color:var(--green);font-weight:800;text-shadow:0 0 16px rgba(61,220,132,.8)}
+.off{color:#ff7b7b;font-weight:800}
+#quitting{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;
+background:rgba(5,7,18,.72);backdrop-filter:blur(14px);font-size:var(--t-lg);font-weight:800}
+#quitting.show{display:flex}
+/* tabs: layered glass pills */
+nav{display:flex;gap:var(--s1);padding:var(--s2) var(--s4) 0;flex:none}
+nav button{margin:0;color:#c9d2ff;border:1px solid var(--line);border-radius:999px;
+padding:var(--s1) var(--s3);font-size:var(--t-sm);font-weight:700;cursor:pointer;
+background:var(--glass2);backdrop-filter:blur(16px);box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+nav button.active{background:linear-gradient(160deg,#ffe27a,var(--gold));color:#141414;border-color:transparent;
+box-shadow:0 8px 24px rgba(255,210,63,.35),inset 0 1px 0 #fff}
+nav button .badge{background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:0 var(--s1);font-size:var(--t-xs);margin-left:var(--s1)}
+nav button.active .badge{background:#141414;color:var(--gold)}
+main{flex:1;min-height:0;padding:var(--s2) var(--s4) var(--s3)}
+.panel{display:none;height:100%}.panel.active{display:block}
+.grid{display:grid;gap:var(--s2);height:100%}
+.g-home{grid-template-columns:1.15fr .85fr}.g-2{grid-template-columns:1fr 1fr}
+.g-auto{grid-template-columns:1fr 1fr}.g-vyro{grid-template-columns:.9fr 1.1fr}
+.g-settings{grid-template-columns:1fr 1.15fr .85fr}
+/* 6 layered glass */
+.card{background:var(--glass);border:1px solid var(--line);border-radius:var(--s3);
+padding:var(--s3);box-shadow:var(--shadow);backdrop-filter:blur(20px) saturate(1.4);
+overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.card h2{margin:0 0 var(--s2);font-size:var(--t-lg);letter-spacing:-.01em;flex:none}
+.card p{margin:0 0 var(--s1);font-size:var(--t-sm);color:var(--muted);line-height:1.5}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--s1)}
+.stat{background:var(--glass2);border:1px solid var(--line);border-radius:var(--s2);
+padding:var(--s2) var(--s1);text-align:center;font-size:var(--t-xs);color:var(--muted);
+text-transform:uppercase;letter-spacing:.08em;backdrop-filter:blur(14px)}
+.stat b{font-size:var(--t-xl);color:var(--gold);display:block;line-height:1.15;text-shadow:0 0 24px rgba(255,210,63,.45)}
+.stage{display:flex;gap:var(--s2);align-items:center;padding:var(--s1) 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:var(--t-sm)}
+.stage:last-child{border-bottom:0}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 16px var(--green);flex:none}
+label{display:block;font-size:var(--t-xs);color:var(--muted);margin:var(--s1) 0 4px;font-weight:600}
+input,textarea,select{width:100%;padding:var(--s1);border-radius:var(--s1);border:1px solid var(--line);
+background:rgba(6,8,20,.55);color:#fff;font-size:var(--t-sm);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+input:focus,textarea:focus,select:focus{outline:2px solid rgba(255,210,63,.7);outline-offset:1px}
+textarea{resize:none}
+button.act{margin-top:var(--s2);background:linear-gradient(160deg,#ffe27a,var(--gold));color:#141414;border:0;
+padding:var(--s1) var(--s3);min-height:40px;border-radius:999px;font-weight:800;cursor:pointer;font-size:var(--t-sm);
+align-self:flex-start;box-shadow:0 8px 24px rgba(255,210,63,.30),inset 0 1px 0 #fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:var(--s2)}
+.check{display:flex;gap:var(--s1);align-items:flex-start;margin-top:var(--s1);font-size:var(--t-sm);color:var(--ink)}
+.check input{width:auto;margin-top:2px}
+.warn{background:linear-gradient(160deg,rgba(61,220,132,.18),rgba(61,220,132,.06));
+border:1px solid rgba(61,220,132,.4);border-radius:var(--s2);padding:var(--s2);
+font-size:var(--t-sm);line-height:1.5;backdrop-filter:blur(14px)}
+pre{white-space:pre-wrap;font-size:var(--t-xs);background:rgba(6,8,20,.55);border:1px solid var(--line);
+padding:var(--s2);border-radius:var(--s2);overflow:auto;flex:1;min-height:0;margin:var(--s1) 0 0;line-height:1.5}
+#jobs{overflow:auto;flex:1;min-height:0}
+.job{padding:var(--s1) var(--s2);background:var(--glass2);border:1px solid var(--line);
+border-radius:var(--s2);margin:0 0 var(--s1);font-size:var(--t-sm);display:flex;gap:var(--s2);align-items:center}
+.job img{width:45px;height:80px;object-fit:cover;border-radius:var(--s1);flex:none}
+.job .grow{flex:1;min-width:0}
+.pill{float:right;padding:2px var(--s1);border-radius:999px;background:rgba(255,255,255,.14);font-size:var(--t-xs)}
+ul.checks{margin:var(--s1) 0 0;padding:0;list-style:none;overflow:auto;flex:1;min-height:0}
+ul.checks li{font-size:var(--t-sm);margin:var(--s1) 0}
+.msg{font-size:var(--t-xs);color:var(--muted);margin-left:var(--s1)}
+.compact label{margin:var(--s1) 0 2px}
+.hint{font-size:var(--t-xs);color:var(--muted);line-height:1.5}
+.divider{border-top:1px solid var(--line);margin:var(--s2) 0 0;padding-top:var(--s1)}
+input[type=color]{height:32px;padding:2px;cursor:pointer}
+.thumb-preview{position:relative;flex:1;min-height:120px;border-radius:var(--s2);overflow:hidden;
+background:radial-gradient(240px 160px at 50% 20%,rgba(255,210,63,.35),transparent 65%),
+linear-gradient(160deg,#3a2b12,#141a33 55%,#0b3b4d);
+display:flex;align-items:center;justify-content:center;text-align:center;border:1px solid var(--line)}
+.thumb-preview .bar{position:absolute;top:16%;left:50%;transform:translateX(-50%);width:64px;height:8px;border-radius:999px;background:#ff3b30}
+.thumb-preview .words{font-size:32px;font-weight:900;line-height:1.1;color:var(--gold);
+text-shadow:3px 3px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;padding:0 var(--s2)}
+.thumb-img{height:112px;aspect-ratio:9/16;object-fit:cover;border-radius:var(--s1);border:1px solid var(--line)}
+.spacer{flex:1}
+#panel-create .card{padding:var(--s2) var(--s3)}
+#panel-create h2{margin-bottom:var(--s1)}
+#panel-create .divider{margin:var(--s1) 0 0}
+#panel-create button.act{margin-top:var(--s1)}
+#panel-settings .card{padding:var(--s2) var(--s3)}
+#panel-settings .card h2{font-size:var(--t-md);margin-bottom:var(--s1)}
+#seo-desc{height:56px}
+#panel-settings .thumb-preview{min-height:88px}
+#panel-settings button.act{margin-top:var(--s1)}
+@media (max-width:980px){.sub{display:none}nav{padding:var(--s2) var(--s2) 0}nav button{padding:var(--s1) var(--s2)}
+main{padding:var(--s2)}.stat b{font-size:var(--t-lg)}h1{font-size:var(--t-xl)}header{padding:var(--s2)}}
+@media (max-height:660px){
+ header{padding:var(--s1) var(--s3)}h1{font-size:var(--t-xl)}.sub{display:none}
+ nav{padding:var(--s1) var(--s3) 0}nav button{padding:var(--s1) var(--s2)}
+ main{padding:var(--s1) var(--s3) var(--s2)}.card{padding:var(--s2)}
+ .card h2{font-size:var(--t-md);margin-bottom:var(--s1)}
+ label{margin:4px 0 2px}input,textarea,select{padding:6px var(--s1)}
+ .compact .hint{display:none}.compact #token-state{display:inline}
+ #seo-desc{height:48px}.thumb-preview{min-height:64px}#panel-settings .thumb-preview{min-height:64px}.thumb-preview .words{font-size:24px!important}
+ button.act{margin-top:var(--s1);min-height:32px}.stage{padding:4px 0}.stat{padding:var(--s1)}
+}
+</style></head><body>
+<header><h1>Clip<span>Forge</span></h1><div><div class="tag">V2 · FULLY AUTOMATIC</div>
+<div class="sub">Watches MrBeast → finds viral moments → clips + captions → schedules → posts. All on its own.</div></div>
+<div class="live">Automatic mode <span id="auto-state" class="off">…</span></div></header>
+<div id="quitting">Closing ClipForge…</div>
+
+<nav>
+<button data-tab="home" class="active" onclick="showTab('home',this)">🏠 Home</button>
+<button data-tab="auto" onclick="showTab('auto',this)">🤖 Auto</button>
+<button data-tab="create" onclick="showTab('create',this)">✂️ Create</button>
+<button data-tab="queue" onclick="showTab('queue',this)">🗂️ Queue<span class="badge" id="tab-queue">0</span></button>
+<button data-tab="vyro" onclick="showTab('vyro',this)">💸 Vyro</button>
+<button data-tab="logs" onclick="showTab('logs',this)">📜 Logs</button>
+<button data-tab="settings" onclick="showTab('settings',this)">⚙️ Settings</button>
+</nav>
+
+<main>
+<!-- HOME -->
+<section class="panel active" id="panel-home"><div class="grid g-home">
+<div class="card"><h2>Today at a glance</h2>
+<div class="stats"><div class="stat"><b id="s-jobs">0</b>Jobs</div>
+<div class="stat"><b id="s-done">0</b>Done</div><div class="stat"><b id="s-queue">0</b>Queued</div>
+<div class="stat"><b id="s-day">10</b>Posts/day</div></div>
+<div style="margin-top:12px">
+<div class="stage"><div class="dot"></div>1 · Watch MrBeast + download new &amp; latest long videos itself</div>
+<div class="stage"><div class="dot"></div>2 · Detect viral moments automatically</div>
+<div class="stage"><div class="dot"></div>3 · Cut vertical, captions, SFX + music, polish</div>
+<div class="stage"><div class="dot"></div>4 · Auto title + thumbnail</div>
+<div class="stage"><div class="dot"></div>5 · Schedule and post to YouTube</div></div>
+<div class="spacer"></div>
+<div><button class="act" onclick="pollNow()">Check for new videos now</button><span class="msg" id="poll-msg"></span></div></div>
+
+<div class="card"><h2>✅ Rights — the short version</h2>
+<div class="warn">MrBeast <b>explicitly permits</b> clipping and reacting to his normal videos,
+and pays clippers through <b>Vyro</b> campaigns.<br><br>
+<b>Beast Games / Prime</b> footage is different: only inside a live campaign,
+following its brief.<br><br>
+Other creators: only with their permission.</div>
+<p style="margin-top:10px">Posting to: <b id="post-channel-label">not set — add it in ⚙️ Settings</b></p>
+<div style="display:flex;gap:12px;align-items:center;margin-top:4px">
+<img id="home-thumb" class="thumb-img" alt="" style="display:none">
+<div><b style="font-size:13.5px">Latest thumbnail</b>
+<p class="hint" id="home-thumb-text">Auto-made per clip: huge words, centre-safe. Preview appears here and in Queue.</p></div></div>
+<div class="spacer"></div>
+<p id="tools-state" class="hint"></p><p>You do nothing after setup. Channel, SEO &amp; thumbnails live in <b>⚙️ Settings</b>.</p></div>
+</div></section>
+
+<!-- AUTO -->
+<section class="panel" id="panel-auto"><div class="grid g-auto">
+<div class="card"><h2>🤖 Automatic mode</h2>
+<label class="check"><input type="checkbox" id="set-auto" checked><span><b>Automatic ON</b> — watch, clip and post by itself</span></label>
+<div class="row"><div><label>MrBeast channel ID (watched)</label><input id="set-channel"></div>
+<div><label>Check every (minutes)</label><input id="set-poll" type="number"></div></div>
+<div class="row"><div><label>Clips per video</label><input id="set-clips" type="number"></div>
+<div><label>Clip length (seconds)</label><input id="set-length" type="number"></div></div>
+<div class="row"><div><label>Caption words / block</label><input id="set-words" type="number"></div>
+<div><label>Watching channel</label><input value="MrBeast" disabled></div></div>
+<label class="check"><input type="checkbox" id="set-polish" checked><span>Auto-polish: SFX + music (ducked) + zoom punch-ins + hook text</span></label>
+<div class="spacer"></div>
+<div><button class="act" onclick="saveSettings()">Save settings</button><span class="msg" id="set-msg"></span></div></div>
+
+<div class="card"><h2>🕐 Posting schedule</h2>
+<div class="row"><div><label>Posts per day</label><input id="set-posts" type="number"></div>
+<div><label>Post times (comma, 24h)</label><input id="set-times" placeholder="08:00,10:00,12:00"></div></div>
+<p style="margin-top:14px">Clips post to <b>your</b> channel from <b>⚙️ Settings</b> at these times automatically.
+Failed uploads retry on their own — check <b>Logs</b> if something looks stuck.</p>
+<div class="spacer"></div>
+<div><button class="act" onclick="saveSettings()">Save schedule</button></div></div>
+</div></section>
+
+<!-- CREATE -->
+<section class="panel" id="panel-create"><div class="grid g-2">
+<div class="card compact"><h2>🔗 Paste a video link</h2>
+<label>YouTube link — ClipForge makes the clips, then automatic mode resumes</label>
+<input id="paste-url" placeholder="https://www.youtube.com/watch?v=…">
+<div class="row"><div><label>Clips from it</label><input id="paste-clips" type="number" value="4"></div>
+<div><label class="check" style="margin-top:22px"><input type="checkbox" id="paste-rights" checked><span>Rights OK</span></label></div></div>
+<div><button class="act" style="margin-top:8px" onclick="pasteLink()">Make clips from link</button><span class="msg" id="paste-msg"></span></div>
+<p class="hint" id="paste-note">ClipForge downloads the video itself — no file needed. Then automatic mode resumes.</p>
+<div class="divider"></div>
+<h2 style="font-size:15px;margin:4px 0 2px">✂️ Manual clip <span style="opacity:.6;font-weight:400">(optional)</span></h2>
+<label>Source video path</label><input id="source" placeholder="C:\videos\mrbeast-long.mp4">
+<label>Title (blank = auto)</label><input id="title">
+<div class="row"><div><label>Start (s)</label><input id="start" type="number" value="0"></div>
+<div><label>Length (s)</label><input id="length" type="number" value="45"></div></div>
+<label>Transcript (optional)</label><input id="transcript" placeholder="Optional — captions fall back to title">
+<label class="check"><input type="checkbox" id="rights" checked><span>Rights OK (MrBeast normal videos permitted; Beast Games = campaign only)</span></label>
+<div class="spacer"></div>
+<div><button class="act" onclick="addJob()">Queue clip</button><span class="msg" id="msg"></span></div></div>
+
+<div class="card"><h2>🔥 Viral pattern analyser</h2>
+<label>Paste public clips — title | views | likes | seconds (one per line)</label>
+<textarea id="clips" rows="3" placeholder="Last to leave wins $500,000 | 12000000 | 900000 | 48"></textarea>
+<div><button class="act" onclick="analyse()">Analyse patterns</button></div>
+<pre id="analysis">No analysis yet.</pre></div>
+</div></section>
+
+<!-- QUEUE -->
+<section class="panel" id="panel-queue"><div class="card" style="height:100%">
+<h2>🗂️ Queue &amp; schedule</h2>
+<div id="jobs">No jobs yet.</div>
+<div><button class="act" onclick="runAll()">Run queue now</button></div></div></section>
+
+<!-- VYRO -->
+<section class="panel" id="panel-vyro"><div class="grid g-vyro">
+<div class="card"><h2>💸 Vyro campaign</h2>
+<p>Only fill this in when you join a paid campaign. Leave it empty otherwise.</p>
+<div class="row"><div><label>Campaign name</label><input id="vy-name"></div>
+<div><label>Rate / 1k views ($)</label><input id="vy-rate"></div></div>
+<label>Campaign URL</label><input id="vy-url">
+<div class="row"><div><label>Required hashtags</label><input id="vy-tags" placeholder="#PrimePartner #BeastGames"></div>
+<div><label>Min views to earn</label><input id="vy-min" type="number"></div></div>
+<div class="spacer"></div>
+<div><button class="act" onclick="saveSettings()">Save campaign</button></div></div>
+
+<div class="card"><h2>✅ Campaign rules checklist</h2>
+<ul class="checks" id="vy-checks"></ul></div>
+</div></section>
+
+<!-- LOGS -->
+<section class="panel" id="panel-logs"><div class="card" style="height:100%">
+<h2>📜 Logs</h2><pre id="logs">—</pre></div></section>
+
+<!-- SETTINGS -->
+<section class="panel" id="panel-settings"><div class="grid g-settings">
+<div class="card compact"><h2>📺 Your YouTube channel</h2>
+<p class="hint">Clips post to <b>this</b> channel — yours, not MrBeast's.</p>
+<label>Channel name</label><input id="set-post-name" placeholder="e.g. My Clips Channel">
+<label>Channel ID</label><input id="set-post-id" placeholder="UC…">
+<label>OAuth access token <span id="token-state" class="hint"></span></label>
+<input id="set-token" type="password" autocomplete="off" placeholder="Paste token — saved only on this PC, shown masked">
+<div class="row"><div><label>Privacy</label><select id="set-privacy"><option>public</option><option>unlisted</option><option>private</option></select></div>
+<div><label class="check" style="margin-top:24px"><input type="checkbox" id="set-upload"><span>Real uploads ON</span></label></div></div>
+<div style="margin-top:10px"><button class="act" id="connect-yt" onclick="connectYouTube()">🔗 Connect YouTube</button>
+<span class="msg" id="connect-msg"></span></div>
+<p class="hint" id="connect-state" style="margin-top:8px">Uses client_secret.json beside ClipForge.exe / in C:\dev\clipforge.
+Google sign-in opens in your browser — choose the Rushbyte Clips account.
+Connected once, ClipForge refreshes its own token before every upload.
+Tokens stay in ClipForgeData/settings.json on this PC only, shown masked.</p>
+<div style="margin-top:10px"><button class="act" id="update-btn" onclick="checkUpdate()">⬆️ Check for updates</button>
+<span class="msg" id="update-msg"></span></div>
+<p class="hint" id="update-state" style="margin-top:8px">Auto-update: ClipForge checks GitHub on startup and updates itself — no zip, no rebuild.</p>
+<div class="spacer"></div>
+<div><button class="act" onclick="saveSettings()">Save settings</button><span class="msg" id="settings-msg"></span></div></div>
+
+<div class="card compact"><h2>🔎 SEO — every clip, automatic</h2>
+<label>Title template <span class="hint">{title} {source_title}</span></label>
+<input id="seo-title" placeholder="{title} #shorts">
+<label>Description template <span class="hint">{title} {source_url} {hashtags}</span></label>
+<textarea id="seo-desc" rows="4"></textarea>
+<div class="row"><div><label>Hashtags</label><input id="seo-hashtags"></div>
+<div><label>Tags (comma separated)</label><input id="seo-tags"></div></div>
+<div class="row"><div><label>Playlist name</label><input id="seo-playlist-name"></div>
+<div><label>Playlist ID (optional)</label><input id="seo-playlist-id" placeholder="PL…"></div></div>
+<div class="row"><div><label>Video location</label><input id="seo-location"></div>
+<div><label>Language</label><input id="seo-language"></div></div>
+<label>Category</label><select id="seo-category">
+<option value="24">Entertainment</option><option value="23">Comedy</option>
+<option value="22">People &amp; Blogs</option><option value="20">Gaming</option>
+<option value="17">Sports</option><option value="27">Education</option>
+<option value="28">Science &amp; Technology</option><option value="26">Howto &amp; Style</option></select>
+<div class="spacer"></div>
+<div><button class="act" onclick="saveSettings()">Save SEO</button></div></div>
+
+<div class="card compact"><h2>🖼️ Thumbnail</h2>
+<p class="hint">Auto-made per clip. Huge words, centre-safe, readable tiny.</p>
+<label>Template</label><select id="thumb-template" onchange="thumbTemplate()">
+<option value="yellow-punch">Yellow Punch</option><option value="white-clean">White Clean</option>
+<option value="red-alert">Red Alert</option><option value="green-money">Green Money</option></select>
+<div class="row"><div><label>Text colour</label><input id="thumb-text-color" type="color" oninput="thumbPreview(true)"></div>
+<div><label>Outline colour</label><input id="thumb-stroke-color" type="color" oninput="thumbPreview(true)"></div></div>
+<div class="row"><div><label>Accent bar</label><input id="thumb-accent-color" type="color" oninput="thumbPreview(true)"></div>
+<div><label>Huge words (2–4)</label><input id="thumb-words" type="number" min="2" max="4" oninput="thumbPreview()"></div></div>
+<label>Text size</label><input id="thumb-scale" type="range" min="0.7" max="1.4" step="0.05" oninput="thumbPreview()">
+<label class="check"><input type="checkbox" id="thumb-upload" checked><span>Upload thumbnail with the video</span></label>
+<div class="thumb-preview" style="margin-top:10px"><div class="bar" id="thumb-bar"></div>
+<div class="words" id="thumb-words-preview">$500,000<br>WON?!</div></div>
+<div><button class="act" onclick="saveSettings()">Save thumbnail</button></div></div>
+</div></section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+function showTab(name,btn){
+ document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b===btn));
+}
+async function api(p,m,b){const r=await fetch(p,{method:m||'GET',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined});return r.json()}
+let loaded=false;
+async function refresh(){const s=await api('/api/state');
+ $('s-jobs').textContent=s.jobs.length;
+ $('s-done').textContent=s.jobs.filter(j=>j.status==='done').length;
+ const q=s.jobs.filter(j=>j.status==='queued').length;
+ $('s-queue').textContent=q;$('tab-queue').textContent=q;
+ $('s-day').textContent=s.settings.posts_per_day;
+ const a=$('auto-state');a.textContent=s.settings.auto&&s.auto_running?'ON':'OFF';a.className=s.settings.auto&&s.auto_running?'on':'off';
+ $('jobs').innerHTML=s.jobs.length?s.jobs.slice().reverse().slice(0,30).map(j=>
+  `<div class="job">${j.status==='done'?`<img src="/thumb/${j.id}" alt="">`:''}<div class="grow"><span class="pill">${j.status}</span><b>${j.title||j.id}</b><br>
+   ${j.publish_at?'🕐 '+j.publish_at.replace('T',' ').slice(0,16)+' · ':''}${j.moment_score?'score '+j.moment_score+' · ':''}${j.location?'📍 '+j.location+' · ':''}${j.playlist_name?'🗂️ '+j.playlist_name+' · ':''}${j.error||''}</div></div>`).join(''):'No jobs yet.';
+ const latest=[...s.jobs].reverse().find(j=>j.status==='done');
+ if(latest){const hi=$('home-thumb');hi.src='/thumb/'+latest.id;hi.style.display='block';
+  $('home-thumb-text').textContent='“'+(latest.thumbnail_text||latest.title||'')+'” — '+(latest.title||'');}
+ const pc=s.settings.post_channel_name||s.settings.post_channel_id;
+ const yt=s.youtube||{};
+ $('post-channel-label').textContent=yt.connected?((yt.channel_name||pc)+' · connected ✓')
+  :(pc?pc+' · not connected yet — Settings → Connect YouTube':'not set — add it in ⚙️ Settings');
+ const cs=$('connect-state');
+ if(cs){let t='';
+  if(yt.connected)t='✅ Connected: '+(yt.channel_name||'')+(yt.channel_handle?' ('+yt.channel_handle+')':'')
+   +' · '+(yt.channel_id||'')+' — token auto-refreshes before upload.';
+  else if(yt.flow_state==='waiting')t='⏳ '+(yt.flow_message||'Waiting for Google sign-in…');
+  else if(yt.flow_state==='error')t='⚠️ '+(yt.flow_message||'Connect failed.');
+  else if(!yt.client_secret_found)t=(yt.client_secret_skipped_paths&&yt.client_secret_skipped_paths.length)
+   ?'⚠️ Found client_secret.json but could not read it: '+yt.client_secret_skipped_paths.join(' · ')+'. Put a readable copy in C:\\dev\\clipforge, then click Connect YouTube.'
+   :'⚠️ client_secret.json not found. Searched: '+((yt.client_secret_searched_paths||[]).join(' · ')||'C:\\dev\\clipforge · Desktop · Downloads')+'. Put it in one of those folders, then click Connect YouTube.';
+  else t='client_secret.json found ✓ — click Connect YouTube, choose the Rushbyte Clips account, allow access.';
+  if(yt.flow_state==='waiting'&&yt.auth_url)t+=' Browser did not open? <a href="'+yt.auth_url+'" target="_blank" rel="noopener">Open Google sign-in</a>';
+  cs.innerHTML=t;
+  const btn=$('connect-yt');if(btn)btn.textContent=yt.connected?'🔗 Reconnect YouTube':'🔗 Connect YouTube';
+  if(yt.connected&&loaded){$('set-post-name').value=yt.channel_name||$('set-post-name').value;
+   $('set-post-id').value=yt.channel_id||$('set-post-id').value;
+   $('token-state').textContent='— connected ✓ (masked, auto-refreshes)';}}
+ if((s.pending_links||[]).length)$('paste-note').textContent='⏳ Download retrying automatically for: '+s.pending_links.map(x=>x.title||x.video_id).join(', ')+'. Automatic mode stays ON.';
+ const tools=s.tools||{};const ts=$('tools-state');
+ if(ts){let t=[];t.push(tools.yt_dlp&&tools.yt_dlp.ok?'⬇️ Downloader ready (yt-dlp '+tools.yt_dlp.version+')':'⚠️ '+(tools.yt_dlp?tools.yt_dlp.guidance:'Downloader missing'));
+  t.push(tools.ffmpeg&&tools.ffmpeg.ok?'🎞️ ffmpeg ready':'⚠️ '+(tools.ffmpeg?tools.ffmpeg.guidance:'ffmpeg missing'));
+  ts.textContent=t.join(' · ');}
+ const up=s.update||{};const us=$('update-state');
+ if(us&&up.message)us.textContent='⬆️ '+up.message+' (version '+(up.current||s.version||'')+')';
+ const lg=$('logs');const stick=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-40;
+ lg.textContent=(s.logs||[]).join('\n')||'—';if(stick)lg.scrollTop=lg.scrollHeight;
+ $('vy-checks').innerHTML=s.vyro_checklist.checks.map(c=>`<li>${c.ok?'✅':'⚠️'} ${c.rule}</li>`).join('');
+ if(!loaded){loaded=true;const t=s.settings;
+  $('set-auto').checked=t.auto;$('set-channel').value=t.channel_id;$('set-poll').value=t.poll_minutes;
+  $('set-clips').value=t.clips_per_video;$('set-length').value=t.clip_length_s;
+  $('set-posts').value=t.posts_per_day;$('set-times').value=(t.post_times||[]).join(',');
+  $('set-privacy').value=t.privacy;$('set-words').value=t.words_per_block;$('set-upload').checked=t.upload;$('set-polish').checked=t.polish!==false;
+  const v=t.vyro||{};$('vy-name').value=v.campaign_name||'';$('vy-rate').value=v.rate_per_1k_views||'';
+  $('vy-url').value=v.campaign_url||'';$('vy-tags').value=v.required_hashtags||'';$('vy-min').value=v.min_views||5000;
+  $('set-post-name').value=t.post_channel_name||'';$('set-post-id').value=t.post_channel_id||'';
+  $('token-state').textContent=t.youtube_token_set?'— saved ✓ (masked, leave blank to keep)':'— not saved yet';
+  const seo=t.seo||{};$('seo-title').value=seo.title_template||'';$('seo-desc').value=seo.description_template||'';
+  $('seo-hashtags').value=seo.hashtags||'';$('seo-tags').value=Array.isArray(seo.tags)?seo.tags.join(', '):(seo.tags||'');
+  $('seo-playlist-name').value=seo.playlist_name||'';$('seo-playlist-id').value=seo.playlist_id||'';
+  $('seo-location').value=seo.location||'United States';$('seo-language').value=seo.language||'en-US';
+  $('seo-category').value=String(seo.category_id||'24');
+  const th=t.thumbnail||{};$('thumb-template').value=th.template||'yellow-punch';
+  $('thumb-text-color').value=th.text_color||'#ffd23f';$('thumb-stroke-color').value=th.stroke_color||'#000000';
+  $('thumb-accent-color').value=th.accent_color||'#ff3b30';$('thumb-words').value=th.words||3;
+  $('thumb-scale').value=th.font_scale||1;$('thumb-upload').checked=th.upload!==false;
+  window._thumbCustom=!!th._custom_colours;thumbPreview();}
+}
+async function analyse(){const clips=$('clips').value.split('\n').filter(Boolean).map(l=>{const p=l.split('|').map(x=>x.trim());return{title:p[0],views:+p[1]||0,likes:+p[2]||0,duration_s:+p[3]||0}});
+ const r=await api('/api/analyse','POST',{clips});$('analysis').textContent=[...r.patterns,'',...r.advice].join('\n')}
+async function addJob(){const r=await api('/api/jobs','POST',{source:$('source').value,title:$('title').value,
+ start_s:+$('start').value,length_s:+$('length').value,transcript:$('transcript').value,
+ rights_confirmed:$('rights').checked,upload:$('set-upload').checked,privacy:$('set-privacy').value});
+ $('msg').textContent=r.error||('Queued '+r.id);refresh()}
+async function runAll(){await api('/api/run','POST',{});refresh()}
+async function pollNow(){$('poll-msg').textContent='Checking…';const r=await api('/api/poll','POST',{});
+ $('poll-msg').textContent=r.error||(`Checked ${r.checked}, new ${r.new}, queued ${r.queued}${r.backfilled?' (backfill '+r.backfilled+')':''}`);refresh()}
+let _thumbCustom=false;
+const THUMB_TEMPLATES={'yellow-punch':['#ffd23f','#000000','#ff3b30'],'white-clean':['#ffffff','#000000','#ffd23f'],
+'red-alert':['#ffffff','#7a0000','#ff3b30'],'green-money':['#3ddc84','#000000','#ffd23f']};
+function thumbTemplate(){const c=THUMB_TEMPLATES[$('thumb-template').value];if(!c)return;
+ $('thumb-text-color').value=c[0];$('thumb-stroke-color').value=c[1];$('thumb-accent-color').value=c[2];
+ _thumbCustom=false;thumbPreview()}
+function thumbPreview(custom){if(custom)_thumbCustom=true;
+ const w=$('thumb-words-preview'),words=Math.max(2,Math.min(4,+$('thumb-words').value||3));
+ w.innerHTML=['$500,000','WON?!','INSANE','ENDING'].slice(0,words).join(words>2?'<br>':' ');
+ w.style.color=$('thumb-text-color').value;w.style.fontSize=(34*(+$('thumb-scale').value||1))+'px';
+ const st=$('thumb-stroke-color').value;
+ w.style.textShadow=`3px 3px 0 ${st},-2px -2px 0 ${st},2px -2px 0 ${st},-2px 2px 0 ${st}`;
+ $('thumb-bar').style.background=$('thumb-accent-color').value}
+async function pasteLink(){$('paste-msg').textContent='Working…';
+ const r=await api('/api/paste-link','POST',{url:$('paste-url').value,clips:+$('paste-clips').value,
+ rights_confirmed:$('paste-rights').checked});
+ $('paste-msg').textContent=r.error||(r.status==='queued'?('✅ '+r.queued+' clip(s) queued — automatic mode continues'):'⏳ Remembered — waiting for source file');
+ if(r.note)$('paste-note').textContent=r.note;refresh()}
+async function checkUpdate(){$('update-msg').textContent='Checking…';
+ const r=await api('/api/update/check','POST',{});
+ if(r.update_available){$('update-msg').textContent='Downloading '+r.latest+'…';
+  const a=await api('/api/update/apply','POST',{});
+  $('update-msg').textContent=a.message||'';
+  if(a.status==='restarting')document.getElementById('quitting').classList.add('show');}
+ else $('update-msg').textContent=r.message||'Up to date.';
+ refresh()}
+async function connectYouTube(){$('connect-msg').textContent='Opening Google sign-in…';
+ const r=await api('/api/youtube/connect','POST',{});
+ $('connect-msg').textContent=r.ok?'Choose the Rushbyte Clips account in your browser…':(r.error||'Could not start sign-in.');
+ refresh()}
+async function saveSettings(){const s={auto:$('set-auto').checked,channel_id:$('set-channel').value,
+ post_channel_name:$('set-post-name').value,post_channel_id:$('set-post-id').value,
+ seo:{title_template:$('seo-title').value,description_template:$('seo-desc').value,
+ hashtags:$('seo-hashtags').value,tags:$('seo-tags').value,playlist_name:$('seo-playlist-name').value,
+ playlist_id:$('seo-playlist-id').value,location:$('seo-location').value||'United States',
+ language:$('seo-language').value||'en-US',category_id:$('seo-category').value},
+ thumbnail:{template:$('thumb-template').value,text_color:$('thumb-text-color').value,
+ stroke_color:$('thumb-stroke-color').value,accent_color:$('thumb-accent-color').value,
+ words:Math.max(2,Math.min(4,+$('thumb-words').value||3)),font_scale:+$('thumb-scale').value,
+ upload:$('thumb-upload').checked,_custom_colours:_thumbCustom},
+ poll_minutes:+$('set-poll').value,clips_per_video:+$('set-clips').value,clip_length_s:+$('set-length').value,
+ posts_per_day:+$('set-posts').value,post_times:$('set-times').value.split(',').map(x=>x.trim()).filter(Boolean),
+ privacy:$('set-privacy').value,words_per_block:+$('set-words').value,upload:$('set-upload').checked,polish:$('set-polish').checked,sfx:$('set-polish').checked,music:$('set-polish').checked,zoom:$('set-polish').checked,
+ vyro:{campaign_name:$('vy-name').value,rate_per_1k_views:$('vy-rate').value,campaign_url:$('vy-url').value,
+ required_hashtags:$('vy-tags').value,min_views:+$('vy-min').value,platforms:['youtube']}};
+ const tok=$('set-token').value.trim();if(tok)s.youtube_access_token=tok;
+ await api('/api/settings','POST',s);$('set-token').value='';
+ $('set-msg').textContent='Saved.';$('settings-msg').textContent='Saved ✓';loaded=false;refresh()}
+const startTab=(location.hash||'').slice(1);
+if(['home','auto','create','queue','vyro','logs','settings'].includes(startTab))
+ showTab(startTab,document.querySelector(`nav button[data-tab="${startTab}"]`));
+refresh();const refreshTimer=setInterval(refresh,4000);
+/* Ctrl+Q quits ClipForge: server closes the window and shuts down. */
+let quitting=false;
+async function quitApp(){if(quitting)return;quitting=true;clearInterval(refreshTimer);
+ document.getElementById('quitting').classList.add('show');
+ try{await fetch('/api/quit',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:'{}',keepalive:true})}catch(e){}
+ setTimeout(()=>{try{window.close()}catch(e){}},400)}
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.key||'').toLowerCase()==='q'){
+  e.preventDefault();quitApp()}});
+</script></body></html>
