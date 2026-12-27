@@ -5,7 +5,7 @@ never cwd (system32 PermissionError). Legacy settings beside the exe are
 migrated once. CLIPFORGE_DATA override honoured unless it points at OneDrive.
 """
 from __future__ import annotations
-import os, shutil, sys, tempfile
+import os, shutil, sys, tempfile, time
 from pathlib import Path
 
 MIGRATE_FILES = ("settings.json","jobs.json","seen.json","pending_links.json")
@@ -104,6 +104,19 @@ class SingleInstance:
             self._fh=fh; self.acquired=True; return True
         except OSError:
             return True  # never block startup on lock-file errors
+    def acquire_retry(self, timeout_s=20.0, poll_s=0.25, sleep=time.sleep, clock=time.monotonic) -> bool:
+        """Wait for a previous ClipForge to exit (Ctrl+R / update restart).
+
+        The old process may need a few seconds to close its window and
+        release this lock; a single try made the replacement exit as
+        'already running' and nothing reopened."""
+        deadline = clock() + max(0.0, timeout_s)
+        while True:
+            if self.acquire():
+                return True
+            if clock() >= deadline:
+                return False
+            sleep(min(poll_s, max(0.0, deadline - clock())))
     def release(self):
         if self._fh:
             try: self._fh.close()

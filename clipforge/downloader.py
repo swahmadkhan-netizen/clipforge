@@ -63,8 +63,18 @@ def yt_dlp_status() -> dict:
                             "ClipForge to include it."}
 
 
+_tools_cache = None
+_tools_lock = threading.Lock()
+
 def tools_status() -> dict:
-    return {"ffmpeg": ffmpeg_status(), "yt_dlp": yt_dlp_status()}
+    # Cached: importing yt_dlp is slow in the frozen exe and this is
+    # called on every dashboard /api/state poll.
+    global _tools_cache
+    with _tools_lock:
+        if _tools_cache is None:
+            _tools_cache = {"ffmpeg": ffmpeg_status(),
+                            "yt_dlp": yt_dlp_status()}
+        return {k: dict(v) for k, v in _tools_cache.items()}
 
 
 def _ydl_opts(out_template: str) -> dict:

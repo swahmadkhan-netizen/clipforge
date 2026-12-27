@@ -290,11 +290,13 @@ class AutoLoop:
         self._stop = threading.Event()
         self.thread = None
         self.last_poll = None
+        self.initial_delay_s = 0.0
 
-    def start(self):
+    def start(self, initial_delay_s=0.0):
         if self.thread and self.thread.is_alive():
             return
         self._stop.clear()
+        self.initial_delay_s = max(0.0, float(initial_delay_s or 0))
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
 
@@ -302,6 +304,11 @@ class AutoLoop:
         self._stop.set()
 
     def _run(self):
+        # Deferred first cycle: window shows first, watcher/download
+        # work must not compete with startup (slow-open fix).
+        delay = getattr(self, "initial_delay_s", 0.0)
+        if delay and self._stop.wait(delay):
+            return
         while not self._stop.is_set():
             settings = load_settings(self.data_dir)
             if settings.get("auto"):

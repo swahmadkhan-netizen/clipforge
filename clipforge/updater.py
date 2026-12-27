@@ -27,7 +27,7 @@ REPO = os.environ.get("CLIPFORGE_UPDATE_REPO",
                       "swahmadkhan-netizen/clipforge")
 ASSET_NAME = "ClipForge.exe"
 # Bump this with every release; the GitHub tag must be higher to update.
-CURRENT_VERSION = "2026.12.28.7"
+CURRENT_VERSION = "2026.12.28.8"
 
 _state = {"status": "idle", "message": "Not checked yet.",
           "current": CURRENT_VERSION, "latest": None,
@@ -150,6 +150,7 @@ def _helper_script(pid: int, new_exe: Path, target_exe: Path) -> str:
         "  catch { Start-Sleep -Milliseconds 1000 }\n"
         "}\n"
         "Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue\n"
+        "$env:CLIPFORGE_RESTART = '1'\n"
         "Start-Process -FilePath $target\n"
         "Remove-Item -LiteralPath $PSCommandPath -Force "
         "-ErrorAction SilentlyContinue\n")

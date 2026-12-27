@@ -1,6 +1,6 @@
 """Local dashboard server (stdlib only) + automatic loop."""
 from __future__ import annotations
-import json, os, subprocess, sys, threading, time
+import json, ntpath, os, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .analysis import analyse_clips
 from .automation import (AutoLoop, load_settings, save_settings,
@@ -40,15 +40,53 @@ def relaunch_command(argv=None, executable=None, frozen=None):
     return [executable, os.path.join(ROOT, "clipforge_app.py")] + argv
 
 
-def spawn_replacement(popen=None, delay_s=1.5):
-    """Launch replacement after a delay so old process releases lock/port."""
+# Windows creation flags (values fixed by Win32; getattr fallback for tests
+# running off Windows where subprocess lacks them).
+_DETACHED_PROCESS = 0x00000008
+_CREATE_NEW_PROCESS_GROUP = 0x00000200
+_CREATE_BREAKAWAY_FROM_JOB = 0x01000000
+
+
+def _replacement_cwd(executable=None, frozen=None):
+    """Exe folder when frozen (ROOT is PyInstaller's temp _MEIPASS, which
+    is deleted as the old process exits — a child started there can die
+    or fail to start); project root from source."""
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    if frozen:
+        exe = executable or sys.executable
+        if "\\" in exe or (len(exe) > 1 and exe[1] == ":"):
+            return ntpath.dirname(exe)
+        return os.path.dirname(os.path.abspath(exe))
+    return ROOT
+
+
+def spawn_replacement(popen=None, delay_s=0, _os_name=None):
+    """Launch a fully detached replacement ClipForge (Ctrl+R).
+
+    Detached + own process group + breakaway-from-job + DEVNULL stdio:
+    the child must survive this process exiting. Before, it inherited
+    stdio/handles and the dying parent's job/temp cwd, and the single
+    fixed 1.5s delay raced the old process releasing the lock — the
+    replacement exited as 'already running' and nothing reopened.
+    Now the child itself waits/retry-acquires the lock (see
+    clipforge_app), so no fixed delay is needed here.
+    """
     popen = popen or subprocess.Popen
-    env = dict(os.environ, CLIPFORGE_RESTART_DELAY=str(delay_s))
-    kwargs = {"cwd": ROOT, "env": env, "close_fds": True}
-    if os.name == "nt":
-        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    else:
-        kwargs["start_new_session"] = True
+    env = dict(os.environ, CLIPFORGE_RESTART="1",
+               CLIPFORGE_RESTART_DELAY=str(delay_s))
+    kwargs = {"cwd": _replacement_cwd(), "env": env, "close_fds": True,
+              "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL,
+              "stderr": subprocess.DEVNULL}
+    if (_os_name or os.name) == "nt":
+        flags = _DETACHED_PROCESS | _CREATE_NEW_PROCESS_GROUP
+        try:
+            return popen(relaunch_command(),
+                         creationflags=flags | _CREATE_BREAKAWAY_FROM_JOB,
+                         **kwargs)
+        except OSError:
+            # Job object may forbid breakaway; detached alone still works.
+            return popen(relaunch_command(), creationflags=flags, **kwargs)
+    kwargs["start_new_session"] = True
     return popen(relaunch_command(), **kwargs)
 
 
@@ -228,11 +266,18 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"error": str(e)}, 500)
 
 
-def create_server(port: int = 8765) -> ThreadingHTTPServer:
-    """Dashboard server + automation loop (started if auto mode is on)."""
+# Watcher/download/queue work starts this long after launch so the
+# window is shown and responsive first (slow-open fix). Manual
+# "Check now" / Run queue / paste-link still act immediately.
+STARTUP_LOOP_DELAY_S = 12.0
+
+
+def create_server(port: int = 8765, loop_delay_s=None) -> ThreadingHTTPServer:
+    """Dashboard server + automation loop (deferred if auto mode is on)."""
     settings = load_settings()
     if settings.get("auto"):
-        LOOP.start()
+        LOOP.start(initial_delay_s=STARTUP_LOOP_DELAY_S
+                   if loop_delay_s is None else loop_delay_s)
         log(DATA_DIR, "ClipForge started — automatic mode ON "
                       f"(watching {settings['channel_name']}, "
                       f"{settings['posts_per_day']} posts/day)")
