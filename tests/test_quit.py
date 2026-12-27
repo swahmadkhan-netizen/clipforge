@@ -19,7 +19,10 @@ class QuitTests(unittest.TestCase):
             html = f.read()
         self.assertIn("addEventListener('keydown'", html)
         self.assertIn("e.ctrlKey", html)
-        self.assertIn("toLowerCase()==='q'", html)
+        self.assertIn("k==='q'", html)
+        self.assertIn("k==='r'", html)
+        self.assertIn("/api/restart", html)
+        self.assertNotIn("to restart", html)
         self.assertIn("/api/quit", html)
         # Shortcut works, but no hint text in the UI (user knows it).
         self.assertNotIn("to quit", html)
@@ -47,6 +50,32 @@ class QuitTests(unittest.TestCase):
             server_mod.set_quit_handler(lambda: calls.append(1))
             server_mod._do_quit(srv)
             self.assertEqual(calls, [])
+
+    def test_relaunch_command_exe_and_source(self):
+        self.assertEqual(
+            server_mod.relaunch_command(["--no-window"], r"C:\ClipForge.exe", True),
+            [r"C:\ClipForge.exe", "--no-window"])
+        cmd = server_mod.relaunch_command([], "/usr/bin/python3", False)
+        self.assertTrue(cmd[1].endswith("clipforge_app.py"))
+
+    def test_api_restart_spawns_replacement_and_shuts_down(self):
+        spawned = []
+        srv = server_mod.create_server(0)
+        port = srv.server_address[1]
+        thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        thread.start()
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/restart", data=b"{}",
+            headers={"Content-Type": "application/json"}, method="POST")
+        with mock.patch.object(server_mod, "log", lambda *a, **k: None), \
+                mock.patch.object(server_mod, "spawn_replacement",
+                                  lambda: spawned.append(1)), \
+                urllib.request.urlopen(req, timeout=5) as r:
+            self.assertEqual(json.loads(r.read()),
+                             {"ok": True, "restarting": True})
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual(spawned, [1])
 
     def test_close_window_destroys_webview_window(self):
         window = mock.Mock()

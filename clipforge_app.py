@@ -7,7 +7,7 @@ closing the window or pressing Ctrl+Q in the dashboard exits cleanly.
 Flags/env: --no-window / CLIPFORGE_NO_WINDOW=1 (server only),
 --browser (force browser), CLIPFORGE_WINDOW=webview|edge|browser|none.
 """
-import os, sys, threading
+import os, sys, threading, time
 
 from clipforge.desktop import URL, close_window, open_window, wait_for_server
 from clipforge.paths import DATA_DIR, SingleInstance
@@ -22,6 +22,9 @@ def main(argv=None) -> int:
     if "--browser" in argv:
         os.environ["CLIPFORGE_WINDOW"] = "browser"
 
+    delay = float(os.environ.get("CLIPFORGE_RESTART_DELAY") or 0)
+    if delay:
+        time.sleep(min(delay, 10))  # let old process release lock/port
     lock = SingleInstance(DATA_DIR)
     if not lock.acquire():
         print("ClipForge is already running.", flush=True)

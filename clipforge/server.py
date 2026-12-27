@@ -1,6 +1,6 @@
 """Local dashboard server (stdlib only) + automatic loop."""
 from __future__ import annotations
-import json, os, threading
+import json, os, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .analysis import analyse_clips
 from .automation import (AutoLoop, load_settings, save_settings,
@@ -28,6 +28,40 @@ def set_quit_handler(fn):
     """Register what /api/quit (Ctrl+Q) should close, e.g. the window."""
     global _quit_handler
     _quit_handler = fn
+
+
+def relaunch_command(argv=None, executable=None, frozen=None):
+    """Command to start a fresh ClipForge (exe or source)."""
+    argv = list(sys.argv[1:] if argv is None else argv)
+    executable = executable or sys.executable
+    frozen = getattr(sys, "frozen", False) if frozen is None else frozen
+    if frozen:
+        return [executable] + argv
+    return [executable, os.path.join(ROOT, "clipforge_app.py")] + argv
+
+
+def spawn_replacement(popen=None, delay_s=1.5):
+    """Launch replacement after a delay so old process releases lock/port."""
+    popen = popen or subprocess.Popen
+    env = dict(os.environ, CLIPFORGE_RESTART_DELAY=str(delay_s))
+    kwargs = {"cwd": ROOT, "env": env, "close_fds": True}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kwargs["start_new_session"] = True
+    return popen(relaunch_command(), **kwargs)
+
+
+def _do_restart(httpd, spawn=None):
+    try:
+        log(DATA_DIR, "ClipForge restarting (Ctrl+R)")
+    except Exception:
+        pass
+    try:
+        (spawn or spawn_replacement)()
+    except Exception:
+        pass
+    _do_quit(httpd)
 
 
 def _do_quit(httpd):
@@ -163,6 +197,10 @@ class Handler(BaseHTTPRequestHandler):
                     log(DATA_DIR, "Auto-update downloaded - restarting")
                     threading.Thread(target=_do_quit,
                                      args=(self.server,), daemon=True).start()
+            elif self.path == "/api/restart":
+                self._json({"ok": True, "restarting": True})
+                threading.Thread(target=_do_restart, args=(self.server,),
+                                 daemon=True).start()
             elif self.path == "/api/quit":
                 # Ctrl+Q: answer first, then close window + server.
                 self._json({"ok": True, "quitting": True})

@@ -434,14 +434,20 @@ const startTab=(location.hash||'').slice(1);
 if(['home','auto','create','queue','vyro','logs','settings'].includes(startTab))
  showTab(startTab,document.querySelector(`nav button[data-tab="${startTab}"]`));
 refresh();const refreshTimer=setInterval(refresh,4000);
-/* Ctrl+Q quits ClipForge: server closes the window and shuts down. */
+/* Ctrl+Q quits, Ctrl+R restarts. No hint text (user knows). */
 let quitting=false;
 async function quitApp(){if(quitting)return;quitting=true;clearInterval(refreshTimer);
  document.getElementById('quitting').classList.add('show');
  try{await fetch('/api/quit',{method:'POST',headers:{'Content-Type':'application/json'},
   body:'{}',keepalive:true})}catch(e){}
  setTimeout(()=>{try{window.close()}catch(e){}},400)}
+async function restartApp(){if(quitting)return;quitting=true;clearInterval(refreshTimer);
+ document.getElementById('quitting').classList.add('show');
+ try{await fetch('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:'{}',keepalive:true})}catch(e){}}
 document.addEventListener('keydown',e=>{
- if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.key||'').toLowerCase()==='q'){
-  e.preventDefault();quitApp()}});
+ if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey){
+  const k=(e.key||'').toLowerCase();
+  if(k==='q'){e.preventDefault();quitApp()}
+  else if(k==='r'){e.preventDefault();restartApp()}}});
 </script></body></html>
