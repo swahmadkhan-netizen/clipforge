@@ -271,7 +271,7 @@ class TestHiddenWindows(unittest.TestCase):
 class TestVersionBump(unittest.TestCase):
     def test_version_bumped(self):
         from clipforge import updater
-        self.assertEqual(updater.CURRENT_VERSION, "2026.12.28.9")
+        self.assertEqual(updater.CURRENT_VERSION, "2026.12.28.10")
         self.assertTrue(updater.is_newer(updater.CURRENT_VERSION,
                                          "2026.12.28.5"))
 

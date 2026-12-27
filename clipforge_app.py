@@ -46,7 +46,7 @@ def _boot_log(message):
 
 
 # Update check waits this long after launch (window first).
-UPDATE_CHECK_DELAY_S = 25.0
+UPDATE_CHECK_DELAY_S = 60.0
 # If quit/restart has not exited the process by then (webview destroy
 # hanging, non-daemon threads, blocked shutdown), exit hard so the
 # lock/port are freed and Ctrl+R's replacement can actually open.
@@ -63,7 +63,8 @@ def _hard_exit(code=0):
 
 
 def _main_inner(argv) -> int:
-    from clipforge.desktop import close_window, open_window
+    from clipforge.desktop import close_window, lower_priority, open_window
+    lower_priority()  # never starve/freeze the PC
     from clipforge.paths import DATA_DIR, SingleInstance
     from clipforge.server import create_server, set_quit_handler
     from clipforge.startuplog import (install_crash_hooks, log_exception,
@@ -191,6 +192,15 @@ def _main_inner(argv) -> int:
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["--webview-child"] and len(argv) >= 3:
+        # Isolated pywebview child: window only, no lock/server/update.
+        # Parent kills us if the page does not load in time.
+        try:
+            from clipforge.desktop import run_webview_child
+            return run_webview_child(argv[1], argv[2])
+        except BaseException:
+            _boot_log("webview child crash")
+            return 1
     if "--no-window" in argv:
         os.environ["CLIPFORGE_NO_WINDOW"] = "1"
     if "--browser" in argv:

@@ -269,7 +269,7 @@ class Handler(BaseHTTPRequestHandler):
 # Watcher/download/queue work starts this long after launch so the
 # window is shown and responsive first (slow-open fix). Manual
 # "Check now" / Run queue / paste-link still act immediately.
-STARTUP_LOOP_DELAY_S = 12.0
+STARTUP_LOOP_DELAY_S = 30.0
 
 
 def create_server(port: int = 8765, loop_delay_s=None) -> ThreadingHTTPServer:

@@ -1,4 +1,4 @@
-"""Ctrl+R reopen + slow-startup regressions (v2026.12.28.9)."""
+"""Ctrl+R reopen + slow-startup regressions (v2026.12.28.10)."""
 import os, subprocess, sys, tempfile, threading, time, unittest
 from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -124,7 +124,7 @@ class StartupDeferralTests(unittest.TestCase):
         downloader._tools_cache = None
 
     def test_version_bumped(self):
-        self.assertEqual(updater.CURRENT_VERSION, "2026.12.28.9")
+        self.assertEqual(updater.CURRENT_VERSION, "2026.12.28.10")
         self.assertTrue(updater.is_newer(updater.CURRENT_VERSION,
                                          "2026.12.28.7"))
 
